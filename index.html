@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crusher Spares</title>
+<style>
+  :root{--bg:#f4f3ef;--card:#fff;--ink:#1d1f21;--mute:#666a6e;--line:#dedbd3;--brand:#b45309;--in:#15803d;--out:#b91c1c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{position:sticky;top:0;z-index:2;background:var(--ink);color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  header b{font-size:17px}
+  header button{background:none;border:1px solid #ffffff55;color:#fff;border-radius:6px;padding:5px 10px;font:inherit;font-size:13px}
+  .demo{background:#fef3c7;color:#78350f;font-size:13px;padding:6px 16px;text-align:center}
+  main{max-width:640px;margin:0 auto;padding:14px 14px 96px}
+  h2{margin:4px 0 12px;font-size:20px}
+  h3{margin:18px 0 8px;font-size:15px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+  button.row{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+  .split{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .mute{color:var(--mute);font-size:13px}
+  .qty{font-weight:700;white-space:nowrap}
+  .low{color:var(--out)}
+  .big{font-size:34px;font-weight:700}
+  label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+  input,select,textarea{width:100%;font:inherit;padding:11px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+  .btn{font:inherit;font-weight:600;border:0;border-radius:8px;padding:13px 16px;width:100%;margin-top:10px;background:var(--brand);color:#fff;cursor:pointer}
+  .btn.in{background:var(--in)}
+  .btn.out{background:var(--out)}
+  .btn.alt{background:#e7e4dc;color:var(--ink)}
+  .two{display:flex;gap:10px}
+  .two>*{flex:1;min-width:0}
+  nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;border:0;background:none;font:inherit;font-size:12px;padding:12px 2px;color:var(--mute);cursor:pointer}
+  nav button.on{color:var(--brand);font-weight:700;box-shadow:inset 0 3px var(--brand)}
+  .badge{background:var(--out);color:#fff;border-radius:9px;padding:0 6px;margin-left:3px;font-size:11px}
+  video{width:100%;border-radius:10px;background:#000;max-height:50vh}
+  #toast{position:fixed;left:16px;right:16px;bottom:80px;max-width:600px;margin:0 auto;background:var(--ink);color:#fff;padding:12px;border-radius:8px;text-align:center;z-index:3}
+  #toast:empty{display:none}
+  a{color:var(--brand)}
+</style>
+</head>
+<body>
+<header><b>Crusher Spares</b><span id="who"></span></header>
+<div class="demo">Demo with sample data. Saved only in this browser. Not for real stock records.</div>
+<main id="view"></main>
+<nav id="nav"></nav>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const KEY = "crusher-spares-demo-v1";
+const TZ = "Asia/Kolkata";
+const USERS = ["Velmurugan", "Store keeper", "Mechanic"];
+const UNITS = ["nos", "set", "pair", "kg", "litre", "metre"];
+
+/* ---------- data ---------- */
+function sample() {
+  const suppliers = [
+    {id:"s1", name:"Sample Crusher Spares", contact:"Ravi", phone:"+91 00000 00001", email:"sales@example.com", address:"Coimbatore", gstin:""},
+    {id:"s2", name:"Sample Bearing House", contact:"Kumar", phone:"+91 00000 00002", email:"bearings@example.com", address:"Chennai", gstin:""},
+    {id:"s3", name:"Sample Belts and Hydraulics", contact:"Devi", phone:"+91 00000 00003", email:"belts@example.com", address:"Salem", gstin:""}
+  ];
+  const p = (id,name,partNo,barcode,qty,unit,location,reorder,cost,supplierId) =>
+    ({id,name,partNo,barcode,qty,unit,location,reorder,cost,supplierId});
+  const items = [
+    p("i1","Jaw plate, fixed","JP-3624-F","8900000000011",2,"nos","Yard A",2,48000,"s1"),
+    p("i2","Toggle plate","TP-3624","8900000000028",1,"nos","Rack 1",2,9500,"s1"),
+    p("i3","Spherical roller bearing 22320","BRG-22320","8900000000035",4,"nos","Rack 2",2,14500,"s2"),
+    p("i4","V-belt C-112","VB-C112","8900000000042",6,"nos","Rack 3",8,650,"s3"),
+    p("i5","Vibrating screen mesh 20 mm","SM-20","8900000000059",5,"nos","Yard B",3,3200,"s1"),
+    p("i6","Conveyor roller 600 mm","CR-600","8900000000066",18,"nos","Rack 4",10,900,"s3"),
+    p("i7","Hydraulic oil 68","HO-68","8900000000073",40,"litre","Oil store",60,210,"s3"),
+    p("i8","Cone mantle","CM-200","8900000000080",1,"nos","Yard A",1,72000,"s1")
+  ];
+  const at = new Date().toISOString();
+  const moves = items.map((i,n) => ({id:"m"+n, itemId:i.id, type:"in", qty:i.qty, balance:i.qty, note:"Opening stock", user:USERS[0], at}));
+  return {suppliers, items, moves};
+}
+
+let db;
+try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
+if (!db || !db.items) db = sample();
+let user = null;
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch (e) { toast("This browser is not saving data. Changes will be lost on close."); }
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const item = id => db.items.find(i => i.id === id);
+const supplier = id => db.suppliers.find(s => s.id === id);
+const isLow = i => i.qty <= i.reorder;
+const round = n => Math.round(n * 1000) / 1000;
+const rupees = n => new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", maximumFractionDigits:2}).format(n);
+const when = iso => new Intl.DateTimeFormat("en-IN", {timeZone:TZ, dateStyle:"medium", timeStyle:"short"}).format(new Date(iso));
+const day = d => new Intl.DateTimeFormat("en-CA", {timeZone:TZ, year:"numeric", month:"2-digit", day:"2-digit"}).format(d);
+
+/* Returns an error message, or null when saved. */
+function move(itemId, type, qty, note) {
+  const i = item(itemId);
+  if (!(qty > 0) || !isFinite(qty)) return "Enter a quantity above zero.";
+  const next = round(type === "in" ? i.qty + qty : i.qty - qty);
+  if (next < 0) return "Only " + i.qty + " " + i.unit + " in stock.";
+  i.qty = next;
+  db.moves.push({id:uid(), itemId, type, qty, balance:next, note, user, at:new Date().toISOString()});
+  save();
+  return null;
+}
+
+/* ---------- page building (text is never treated as HTML) ---------- */
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs || {})) {
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+  }
+  el.append(...kids.flat().filter(c => c !== null && c !== false && c !== undefined));
+  return el;
+}
+const view = document.getElementById("view");
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.textContent = "", 3500);
+}
+function show(...nodes) {
+  stopCamera();
+  view.replaceChildren(...nodes.flat().filter(Boolean));
+  window.scrollTo(0,0);
+  drawChrome();
+}
+
+const TABS = [["scan","Scan"],["parts","Parts"],["low","Low stock"],["suppliers","Suppliers"],["reports","Reports"]];
+let tab = "scan";
+function go(t) { tab = t; ({scan:scanScreen, parts:partsScreen, low:lowScreen, suppliers:suppliersScreen, reports:reportsScreen})[t](); }
+function drawChrome() {
+  const nav = document.getElementById("nav"), who = document.getElementById("who");
+  nav.hidden = !user;
+  nav.style.display = user ? "" : "none";
+  who.replaceChildren(...(user ? [h("button", {onclick:signIn}, user + " · Sign out")] : []));
+  const n = db.items.filter(isLow).length;
+  nav.replaceChildren(...TABS.map(([id,label]) =>
+    h("button", {class: id === tab ? "on" : "", onclick:() => go(id)}, label,
+      id === "low" && n ? h("span", {class:"badge"}, String(n)) : null)));
+}
+
+function field(label, attrs, options) {
+  let input;
+  if (options) {
+    input = h("select", attrs, options.map(([v,t]) => h("option", {value:v}, t)));
+    input.value = attrs.value ?? (options[0] ? options[0][0] : "");
+  } else input = h("input", attrs);
+  return {input, el:h("div", {}, h("label", {for:attrs.id}, label), input)};
+}
+
+function partRow(i) {
+  return h("button", {class:"card row", onclick:() => partScreen(i.id)},
+    h("div", {class:"split"},
+      h("div", {}, h("div", {}, i.name), h("div", {class:"mute"}, [i.partNo, i.location].filter(Boolean).join(" · "))),
+      h("div", {class:"qty" + (isLow(i) ? " low" : "")}, i.qty + " " + i.unit)));
+}
+function searchList(placeholder) {
+  const q = h("input", {type:"search", placeholder, "aria-label":placeholder, id:"search"});
+  const list = h("div", {});
+  const draw = all => {
+    const t = q.value.trim().toLowerCase();
+    const found = db.items.filter(i => !t ? all : (i.name + " " + i.partNo + " " + i.barcode).toLowerCase().includes(t));
+    list.replaceChildren(...found.map(partRow));
+    if (t && !found.length) list.append(h("p", {class:"mute"}, "No part matches."));
+  };
+  return {q, list, draw};
+}
+
+/* ---------- screens ---------- */
+function signIn() {
+  user = null;
+  const who = field("Who are you?", {id:"user"}, USERS.map(u => [u,u]));
+  show(h("h2", {}, "Sign in"),
+    h("div", {class:"card"}, who.el,
+      h("button", {class:"btn", onclick:() => { user = who.input.value; go("scan"); }}, "Continue"),
+      h("p", {class:"mute"}, "Demo only: there is no password. The real version will have a secure sign-in.")));
+}
+
+function scanScreen() {
+  const code = h("input", {id:"code", placeholder:"Type the barcode", "aria-label":"Barcode", autocomplete:"off"});
+  const camBox = h("div", {});
+  const {q, list, draw} = searchList("Or search by name or part number");
+  q.addEventListener("input", () => draw(false));
+  show(h("h2", {}, "Scan a part"),
+    h("div", {class:"card"},
+      h("button", {class:"btn", onclick:() => startCamera(camBox)}, "Scan with camera"),
+      camBox,
+      h("form", {onsubmit:e => { e.preventDefault(); lookup(code.value); }},
+        h("label", {for:"code"}, "Barcode"), code,
+        h("button", {class:"btn alt"}, "Find"))),
+    q, list);
+}
+
+function lookup(raw) {
+  const code = raw.trim();
+  if (!code) return;
+  const found = db.items.find(i => i.barcode === code);
+  if (found) return partScreen(found.id);
+  const without = db.items.filter(i => !i.barcode);
+  const attach = field("Attach to a part that has no barcode", {id:"attach"}, without.map(i => [i.id, i.name]));
+  show(h("h2", {}, "Unknown barcode"),
+    h("p", {}, code),
+    h("button", {class:"btn", onclick:() => editPart(null, code)}, "Create a new part"),
+    without.length ? h("div", {class:"card"}, attach.el,
+      h("button", {class:"btn alt", onclick:() => { const i = item(attach.input.value); i.barcode = code; save(); partScreen(i.id); }}, "Attach barcode"))
+      : h("p", {class:"mute"}, "To put this code on an existing part, open that part and edit its barcode."),
+    h("button", {class:"btn alt", onclick:() => go("scan")}, "Back"));
+}
+
+function partScreen(id) {
+  const i = item(id), s = supplier(i.supplierId);
+  const qty = field("Quantity (" + i.unit + ")", {id:"qty", type:"number", min:"0", step:"any", inputmode:"decimal", value:"1"});
+  const note = field("Note (machine or job)", {id:"note", placeholder:"e.g. Primary jaw crusher"});
+  let done = false;
+  const act = type => {
+    if (done) return;
+    const amount = Number(qty.input.value);
+    const err = move(i.id, type, amount, note.input.value.trim());
+    if (err) return toast(err);
+    done = true;
+    toast((type === "in" ? "Added " : "Checked out ") + amount + " " + i.unit + ". Now " + i.qty + ".");
+    partScreen(i.id);
+  };
+  const history = db.moves.filter(m => m.itemId === id).slice(-5).reverse();
+  show(h("h2", {}, i.name),
+    h("div", {class:"card"},
+      h("div", {class:"big" + (isLow(i) ? " low" : "")}, i.qty + " " + i.unit),
+      isLow(i) ? h("div", {class:"low"}, "Low stock: reorder level is " + i.reorder) : null,
+      h("div", {class:"mute"}, "Part no. " + (i.partNo || "-") + " · Barcode " + (i.barcode || "-")),
+      h("div", {class:"mute"}, "Location " + (i.location || "-") + " · " + rupees(i.cost) + " per " + i.unit),
+      h("div", {class:"mute"}, "Supplier " + (s ? s.name : "-"), s && s.phone ? [" · ", tel(s.phone)] : null)),
+    h("div", {class:"card"}, qty.el, note.el,
+      h("div", {class:"two"},
+        h("button", {class:"btn in", onclick:() => act("in")}, "Add"),
+        h("button", {class:"btn out", onclick:() => act("out")}, "Check out"))),
+    h("button", {class:"btn alt", onclick:() => editPart(i.id)}, "Edit part details"),
+    h("button", {class:"btn alt", onclick:() => go("scan")}, "Scan another"),
+    h("h3", {}, "Recent history"),
+    history.map(moveRow));
+}
+const tel = p => h("a", {href:"tel:" + p.replace(/[^+\d]/g, "")}, p);
+function moveRow(m) {
+  const i = item(m.itemId);
+  return h("div", {class:"card"},
+    h("div", {class:"split"},
+      h("div", {}, h("div", {}, i.name), h("div", {class:"mute"}, when(m.at) + " · " + m.user), m.note ? h("div", {class:"mute"}, m.note) : null),
+      h("div", {class:"qty", style:"color:var(--" + m.type + ")"}, (m.type === "in" ? "+" : "−") + m.qty + " " + i.unit)));
+}
+
+function partsScreen() {
+  const {q, list, draw} = searchList("Search parts");
+  q.addEventListener("input", () => draw(true));
+  draw(true);
+  show(h("h2", {}, "Parts"), h("button", {class:"btn", onclick:() => editPart(null, "")}, "Add new part"), h("h3", {}, db.items.length + " parts"), q, list);
+}
+
+function editPart(id, barcode) {
+  const i = id ? item(id) : {name:"", partNo:"", barcode:barcode || "", unit:"nos", location:"", reorder:0, cost:0, supplierId:""};
+  const f = {
+    name: field("Part name", {id:"name", value:i.name, required:true}),
+    partNo: field("Part number", {id:"partNo", value:i.partNo}),
+    barcode: field("Barcode", {id:"barcode", value:i.barcode}),
+    unit: field("Unit", {id:"unit", value:i.unit}, UNITS.map(u => [u,u])),
+    opening: id ? null : field("Stock on hand now", {id:"opening", type:"number", min:"0", step:"any", value:"0", required:true}),
+    reorder: field("Reorder level", {id:"reorder", type:"number", min:"0", step:"any", value:i.reorder, required:true}),
+    location: field("Shelf or yard location", {id:"location", value:i.location}),
+    cost: field("Unit cost (₹)", {id:"cost", type:"number", min:"0", step:"any", value:i.cost, required:true}),
+    supplierId: field("Supplier", {id:"supplierId", value:i.supplierId}, [["","None"], ...db.suppliers.map(s => [s.id, s.name])])
+  };
+  const submit = e => {
+    e.preventDefault();
+    const v = k => f[k].input.value.trim();
+    if (!v("name")) return toast("Enter a part name.");
+    const clash = v("barcode") && db.items.find(x => x.barcode === v("barcode") && x.id !== id);
+    if (clash) return toast("That barcode belongs to " + clash.name + ".");
+    const data = {name:v("name"), partNo:v("partNo"), barcode:v("barcode"), unit:v("unit"), location:v("location"),
+      reorder:Number(v("reorder")), cost:Number(v("cost")), supplierId:v("supplierId")};
+    let target = id;
+    if (id) Object.assign(item(id), data);
+    else {
+      target = uid();
+      db.items.push({id:target, qty:0, ...data});
+      const opening = Number(v("opening"));
+      if (opening > 0) move(target, "in", opening, "Opening stock");
+    }
+    save(); toast("Saved."); partScreen(target);
+  };
+  show(h("h2", {}, id ? "Edit part" : "New part"),
+    h("form", {class:"card", onsubmit:submit}, Object.values(f).filter(Boolean).map(x => x.el),
+      h("button", {class:"btn"}, "Save"),
+      h("button", {class:"btn alt", type:"button", onclick:() => id ? partScreen(id) : go("parts")}, "Cancel")));
+}
+
+function lowScreen() {
+  const low = db.items.filter(isLow);
+  show(h("h2", {}, "Low stock"),
+    low.length ? low.map(i => {
+      const s = supplier(i.supplierId);
+      return h("div", {class:"card"},
+        h("div", {class:"split"}, h("div", {}, i.name), h("div", {class:"qty low"}, i.qty + " " + i.unit)),
+        h("div", {class:"mute"}, "Reorder level " + i.reorder),
+        h("div", {class:"mute"}, s ? [s.name + (s.contact ? " (" + s.contact + ")" : ""), s.phone ? [" · ", tel(s.phone)] : null] : "No supplier set"),
+        h("button", {class:"btn alt", onclick:() => partScreen(i.id)}, "Open part"));
+    }) : h("p", {}, "Nothing is low."));
+}
+
+function suppliersScreen() {
+  show(h("h2", {}, "Suppliers"),
+    h("button", {class:"btn", onclick:() => editSupplier(null)}, "Add supplier"),
+    h("h3", {}, db.suppliers.length + " suppliers"),
+    db.suppliers.map(s => h("div", {class:"card"},
+      h("div", {}, s.name),
+      h("div", {class:"mute"}, [s.contact, s.address].filter(Boolean).join(" · ")),
+      h("div", {class:"mute"}, s.phone ? tel(s.phone) : null, s.email ? [" · ", h("a", {href:"mailto:" + s.email}, s.email)] : null),
+      s.gstin ? h("div", {class:"mute"}, "GSTIN " + s.gstin) : null,
+      h("button", {class:"btn alt", onclick:() => editSupplier(s.id)}, "Edit"))));
+}
+
+function editSupplier(id) {
+  const s = id ? supplier(id) : {name:"", contact:"", phone:"", email:"", address:"", gstin:""};
+  const f = {
+    name: field("Supplier name", {id:"name", value:s.name, required:true}),
+    contact: field("Contact person", {id:"contact", value:s.contact}),
+    phone: field("Phone", {id:"phone", type:"tel", value:s.phone}),
+    email: field("Email", {id:"email", type:"email", value:s.email}),
+    address: field("Address", {id:"address", value:s.address}),
+    gstin: field("GSTIN", {id:"gstin", value:s.gstin, maxlength:"15"})
+  };
+  const submit = e => {
+    e.preventDefault();
+    const data = Object.fromEntries(Object.entries(f).map(([k,x]) => [k, x.input.value.trim()]));
+    if (!data.name) return toast("Enter a supplier name.");
+    if (id) Object.assign(supplier(id), data); else db.suppliers.push({id:uid(), ...data});
+    save(); toast("Saved."); go("suppliers");
+  };
+  show(h("h2", {}, id ? "Edit supplier" : "New supplier"),
+    h("form", {class:"card", onsubmit:submit}, Object.values(f).map(x => x.el),
+      h("button", {class:"btn"}, "Save"),
+      h("button", {class:"btn alt", type:"button", onclick:() => go("suppliers")}, "Cancel")));
+}
+
+/* A leading quote stops spreadsheet programs running typed text as a formula. */
+function csv(rows) {
+  const cell = v => {
+    let s = String(v ?? "");
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  return rows.map(r => r.map(cell).join(",")).join("\r\n");
+}
+function download(name, rows) {
+  const url = URL.createObjectURL(new Blob(["\ufeff" + csv(rows)], {type:"text/csv;charset=utf-8"}));
+  const a = h("a", {href:url, download:name});
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function reportsScreen() {
+  const today = day(new Date());
+  const from = field("From", {id:"from", type:"date", value:day(new Date(Date.now() - 30*864e5))});
+  const to = field("To", {id:"to", type:"date", value:today});
+  const list = h("div", {});
+  const inRange = () => db.moves.filter(m => {
+    const d = day(new Date(m.at));
+    return (!from.input.value || d >= from.input.value) && (!to.input.value || d <= to.input.value);
+  }).reverse();
+  const draw = () => {
+    const rows = inRange();
+    list.replaceChildren(h("h3", {}, rows.length + " entries"), ...rows.slice(0,50).map(moveRow));
+    if (rows.length > 50) list.append(h("p", {class:"mute"}, "Showing the latest 50. The CSV has all."));
+  };
+  from.input.addEventListener("change", draw);
+  to.input.addEventListener("change", draw);
+  draw();
+  const value = db.items.reduce((t,i) => t + i.qty * i.cost, 0);
+  show(h("h2", {}, "Reports"),
+    h("div", {class:"card"},
+      h("div", {class:"mute"}, "Value of stock on hand"),
+      h("div", {class:"big"}, rupees(value)),
+      h("button", {class:"btn", onclick:() => download("stock-" + today + ".csv", [
+        ["Part","Part number","Barcode","Quantity","Unit","Reorder level","Location","Unit cost (INR)","Supplier"],
+        ...db.items.map(i => [i.name,i.partNo,i.barcode,i.qty,i.unit,i.reorder,i.location,i.cost,supplier(i.supplierId)?.name || ""])])}, "Download current stock (CSV)")),
+    h("div", {class:"card"}, h("div", {class:"two"}, from.el, to.el),
+      h("button", {class:"btn", onclick:() => download("history-" + today + ".csv", [
+        ["Date and time (IST)","Part","Part number","Type","Quantity","Unit","Balance after","User","Note"],
+        ...inRange().map(m => { const i = item(m.itemId); return [when(m.at),i.name,i.partNo,m.type === "in" ? "Add" : "Check out",m.qty,i.unit,m.balance,m.user,m.note]; })])}, "Download history (CSV)")),
+    list,
+    h("button", {class:"btn alt", onclick:() => {
+      if (!confirm("Delete your demo changes and restore the sample data?")) return;
+      db = sample(); save(); go("reports"); toast("Sample data restored.");
+    }}, "Reset sample data"));
+}
+
+/* ---------- camera ---------- */
+let stream = null, camRun = 0;
+function stopCamera() {
+  camRun++;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+}
+async function startCamera(box) {
+  stopCamera();
+  const run = camRun;
+  const status = h("p", {class:"mute"}, "Starting camera…");
+  box.replaceChildren(status);
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera access");
+    const media = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    if (run !== camRun) return media.getTracks().forEach(t => t.stop());
+    stream = media;
+    const video = h("video", {playsinline:true, muted:true});
+    video.muted = true;
+    video.srcObject = media;
+    box.replaceChildren(video, status, h("button", {class:"btn alt", onclick:() => { stopCamera(); box.replaceChildren(); }}, "Stop camera"));
+    await video.play();
+    const Detector = window.BarcodeDetector ||
+      (await import("https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/ponyfill/+esm")).BarcodeDetector;
+    const detector = new Detector();
+    status.textContent = "Hold the barcode in front of the camera.";
+    while (run === camRun) {
+      const codes = await detector.detect(video);
+      if (run !== camRun) return;
+      if (codes.length) return lookup(codes[0].rawValue);
+      await new Promise(r => setTimeout(r, 200));
+    }
+  } catch (e) {
+    if (run !== camRun) return;
+    stopCamera();
+    box.replaceChildren(h("p", {class:"low"}, "The camera scan did not work here. Type the barcode instead."));
+  }
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && stream) { stopCamera(); if (tab === "scan" && view.querySelector("video")) scanScreen(); } });
+
+signIn();
+</script>
+</body>
+</html>
