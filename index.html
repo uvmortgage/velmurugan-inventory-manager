@@ -30,6 +30,12 @@
   .btn.in{background:var(--in)}
   .btn.out{background:var(--out)}
   .btn.alt{background:#e7e4dc;color:var(--ink)}
+  .btn.first{margin-top:0}
+  .find{margin-top:10px}
+  #search{margin:10px 0}
+  .entry>:first-child{flex:0 0 35%}
+  .split .big{font-size:26px;line-height:1.1}
+  .find .btn{flex:0 0 90px;margin:0}
   .two{display:flex;gap:10px}
   .two>*{flex:1;min-width:0}
   nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
@@ -135,7 +141,7 @@ function show(...nodes) {
   drawChrome();
 }
 
-const TABS = [["scan","Scan"],["parts","Parts"],["low","Low stock"],["suppliers","Suppliers"],["reports","Reports"]];
+const TABS = [["scan","Home"],["parts","Parts"],["low","Low stock"],["suppliers","Suppliers"],["reports","Reports"]];
 let tab = "scan";
 function go(t) { tab = t; ({scan:scanScreen, parts:partsScreen, low:lowScreen, suppliers:suppliersScreen, reports:reportsScreen})[t](); }
 function drawChrome() {
@@ -159,19 +165,19 @@ function field(label, attrs, options) {
   return {input, el:h("div", {}, h("label", {for:attrs.id}, label), input)};
 }
 
-function partRow(i) {
-  return h("button", {class:"card row", onclick:() => partScreen(i.id)},
+function partRow(i, open) {
+  return h("button", {class:"card row", onclick:() => open(i.id)},
     h("div", {class:"split"},
       h("div", {}, h("div", {}, i.name), h("div", {class:"mute"}, [i.partNo, i.location].filter(Boolean).join(" · "))),
       h("div", {class:"qty" + (isLow(i) ? " low" : "")}, i.qty + " " + i.unit)));
 }
-function searchList(placeholder) {
+function searchList(placeholder, open) {
   const q = h("input", {type:"search", placeholder, "aria-label":placeholder, id:"search"});
   const list = h("div", {});
   const draw = all => {
     const t = q.value.trim().toLowerCase();
     const found = db.items.filter(i => !t ? all : (i.name + " " + i.partNo + " " + i.barcode).toLowerCase().includes(t));
-    list.replaceChildren(...found.map(partRow));
+    list.replaceChildren(...found.map(i => partRow(i, open)));
     if (t && !found.length) list.append(h("p", {class:"mute"}, "No part matches."));
   };
   return {q, list, draw};
@@ -187,26 +193,53 @@ function signIn() {
       h("p", {class:"mute"}, "Demo only: there is no password. The real version will have a secure sign-in.")));
 }
 
-function scanScreen() {
+/* Home: find a part, then Add or Check out without leaving the page. */
+function scanScreen(id) {
+  const i = id ? item(id) : null;
   const code = h("input", {id:"code", placeholder:"Type the barcode", "aria-label":"Barcode", autocomplete:"off"});
   const camBox = h("div", {});
-  const {q, list, draw} = searchList("Or search by name or part number");
+  const {q, list, draw} = searchList("Or search by name or part number", scanScreen);
   q.addEventListener("input", () => draw(false));
-  show(h("h2", {}, "Scan a part"),
-    h("div", {class:"card"},
-      h("button", {class:"btn", onclick:() => startCamera(camBox)}, "Scan with camera"),
+  show(h("div", {class:"card"},
+      h("button", {class:"btn first", onclick:() => startCamera(camBox)}, "Scan with camera"),
       camBox,
-      h("form", {onsubmit:e => { e.preventDefault(); lookup(code.value); }},
-        h("label", {for:"code"}, "Barcode"), code,
-        h("button", {class:"btn alt"}, "Find"))),
+      h("form", {class:"two find", onsubmit:e => { e.preventDefault(); lookup(code.value); }},
+        code, h("button", {class:"btn alt"}, "Find"))),
+    h("div", {class:"card"},
+      i ? [h("div", {class:"split"}, h("b", {}, i.name), h("span", {class:"big" + (isLow(i) ? " low" : "")}, i.qty + " " + i.unit)),
+           h("div", {class:"mute"}, [isLow(i) ? "Low stock (reorder at " + i.reorder + ")" : "", i.partNo, i.location].filter(Boolean).join(" · "))]
+        : h("div", {class:"mute"}, "Add or check out: scan, type a barcode or search."),
+      stockControls(i, () => scanScreen(i.id))),
+    i ? h("button", {class:"btn alt", onclick:() => partScreen(i.id)}, "Part details and history") : null,
     q, list);
+}
+
+/* Quantity, note and the Add / Check out buttons. */
+function stockControls(i, after) {
+  const qty = field("Quantity" + (i ? " (" + i.unit + ")" : ""), {id:"qty", type:"number", min:"0", step:"any", inputmode:"decimal", value:"1"});
+  const note = field("Note (machine or job)", {id:"note", placeholder:"e.g. Jaw crusher"});
+  let done = false;
+  const act = type => {
+    if (!i) return toast("Scan or pick a part first.");
+    if (done) return;
+    const amount = Number(qty.input.value);
+    const err = move(i.id, type, amount, note.input.value.trim());
+    if (err) return toast(err);
+    done = true;
+    toast((type === "in" ? "Added " : "Checked out ") + amount + " " + i.unit + ". Now " + i.qty + ".");
+    after();
+  };
+  return [h("div", {class:"two entry"}, qty.el, note.el),
+    h("div", {class:"two"},
+      h("button", {class:"btn in", onclick:() => act("in")}, "Add"),
+      h("button", {class:"btn out", onclick:() => act("out")}, "Check out"))];
 }
 
 function lookup(raw) {
   const code = raw.trim();
   if (!code) return;
   const found = db.items.find(i => i.barcode === code);
-  if (found) return partScreen(found.id);
+  if (found) return scanScreen(found.id);
   const without = db.items.filter(i => !i.barcode);
   const attach = field("Attach to a part that has no barcode", {id:"attach"}, without.map(i => [i.id, i.name]));
   show(h("h2", {}, "Unknown barcode"),
@@ -220,18 +253,6 @@ function lookup(raw) {
 
 function partScreen(id) {
   const i = item(id), s = supplier(i.supplierId);
-  const qty = field("Quantity (" + i.unit + ")", {id:"qty", type:"number", min:"0", step:"any", inputmode:"decimal", value:"1"});
-  const note = field("Note (machine or job)", {id:"note", placeholder:"e.g. Primary jaw crusher"});
-  let done = false;
-  const act = type => {
-    if (done) return;
-    const amount = Number(qty.input.value);
-    const err = move(i.id, type, amount, note.input.value.trim());
-    if (err) return toast(err);
-    done = true;
-    toast((type === "in" ? "Added " : "Checked out ") + amount + " " + i.unit + ". Now " + i.qty + ".");
-    partScreen(i.id);
-  };
   const history = db.moves.filter(m => m.itemId === id).slice(-5).reverse();
   show(h("h2", {}, i.name),
     h("div", {class:"card"},
@@ -240,12 +261,9 @@ function partScreen(id) {
       h("div", {class:"mute"}, "Part no. " + (i.partNo || "-") + " · Barcode " + (i.barcode || "-")),
       h("div", {class:"mute"}, "Location " + (i.location || "-") + " · " + rupees(i.cost) + " per " + i.unit),
       h("div", {class:"mute"}, "Supplier " + (s ? s.name : "-"), s && s.phone ? [" · ", tel(s.phone)] : null)),
-    h("div", {class:"card"}, qty.el, note.el,
-      h("div", {class:"two"},
-        h("button", {class:"btn in", onclick:() => act("in")}, "Add"),
-        h("button", {class:"btn out", onclick:() => act("out")}, "Check out"))),
+    h("div", {class:"card"}, stockControls(i, () => partScreen(i.id))),
     h("button", {class:"btn alt", onclick:() => editPart(i.id)}, "Edit part details"),
-    h("button", {class:"btn alt", onclick:() => go("scan")}, "Scan another"),
+    h("button", {class:"btn alt", onclick:() => go("scan")}, "Back to home"),
     h("h3", {}, "Recent history"),
     history.map(moveRow));
 }
@@ -259,7 +277,7 @@ function moveRow(m) {
 }
 
 function partsScreen() {
-  const {q, list, draw} = searchList("Search parts");
+  const {q, list, draw} = searchList("Search parts", partScreen);
   q.addEventListener("input", () => draw(true));
   draw(true);
   show(h("h2", {}, "Parts"), h("button", {class:"btn", onclick:() => editPart(null, "")}, "Add new part"), h("h3", {}, db.items.length + " parts"), q, list);
