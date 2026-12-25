@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Crusher Spares</title>
+<title>Velmurugan Stone Crushers - Spares</title>
 <style>
   :root{--bg:#f4f3ef;--card:#fff;--ink:#1d1f21;--mute:#666a6e;--line:#dedbd3;--brand:#b45309;--in:#15803d;--out:#b91c1c}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
   header{position:sticky;top:0;z-index:2;background:var(--ink);color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-  header b{font-size:17px}
-  header button{background:none;border:1px solid #ffffff55;color:#fff;border-radius:6px;padding:5px 10px;font:inherit;font-size:13px}
+  header b{display:block;font-size:17px;line-height:1.25}
+  header small{font-size:12px;opacity:.75}
+  #who{flex-shrink:0}
+  header button{white-space:nowrap;background:none;border:1px solid #ffffff55;color:#fff;border-radius:6px;padding:5px 10px;font:inherit;font-size:13px}
   .demo{background:#fef3c7;color:#78350f;font-size:13px;padding:6px 16px;text-align:center}
   main{max-width:640px;margin:0 auto;padding:14px 14px 96px}
   h2{margin:4px 0 12px;font-size:20px}
@@ -41,7 +43,7 @@
 </style>
 </head>
 <body>
-<header><b>Crusher Spares</b><span id="who"></span></header>
+<header><div><b>Velmurugan Stone Crushers</b><small id="sub">Spare parts stock</small></div><span id="who"></span></header>
 <div class="demo">Demo with sample data. Saved only in this browser. Not for real stock records.</div>
 <main id="view"></main>
 <nav id="nav"></nav>
@@ -140,7 +142,8 @@ function drawChrome() {
   const nav = document.getElementById("nav"), who = document.getElementById("who");
   nav.hidden = !user;
   nav.style.display = user ? "" : "none";
-  who.replaceChildren(...(user ? [h("button", {onclick:signIn}, user + " · Sign out")] : []));
+  document.getElementById("sub").textContent = "Spare parts stock" + (user ? " · " + user : "");
+  who.replaceChildren(...(user ? [h("button", {onclick:signIn}, "Sign out")] : []));
   const n = db.items.filter(isLow).length;
   nav.replaceChildren(...TABS.map(([id,label]) =>
     h("button", {class: id === tab ? "on" : "", onclick:() => go(id)}, label,
@@ -386,10 +389,12 @@ function reportsScreen() {
       h("div", {class:"mute"}, "Value of stock on hand"),
       h("div", {class:"big"}, rupees(value)),
       h("button", {class:"btn", onclick:() => download("stock-" + today + ".csv", [
+        ["Velmurugan Stone Crushers"],
         ["Part","Part number","Barcode","Quantity","Unit","Reorder level","Location","Unit cost (INR)","Supplier"],
         ...db.items.map(i => [i.name,i.partNo,i.barcode,i.qty,i.unit,i.reorder,i.location,i.cost,supplier(i.supplierId)?.name || ""])])}, "Download current stock (CSV)")),
     h("div", {class:"card"}, h("div", {class:"two"}, from.el, to.el),
       h("button", {class:"btn", onclick:() => download("history-" + today + ".csv", [
+        ["Velmurugan Stone Crushers"],
         ["Date and time (IST)","Part","Part number","Type","Quantity","Unit","Balance after","User","Note"],
         ...inRange().map(m => { const i = item(m.itemId); return [when(m.at),i.name,i.partNo,m.type === "in" ? "Add" : "Check out",m.qty,i.unit,m.balance,m.user,m.note]; })])}, "Download history (CSV)")),
     list,
