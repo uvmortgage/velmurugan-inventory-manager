@@ -33,6 +33,14 @@
   .btn.first{margin-top:0}
   .find{margin-top:10px}
   #search{margin:10px 0}
+  .grow{flex:1;min-width:0}
+  .thumb{width:52px;height:52px;object-fit:cover;border-radius:6px;flex-shrink:0}
+  .clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gallery{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+  .gallery img{width:104px;height:104px;object-fit:cover;border-radius:8px;display:block}
+  .gallery figure{margin:0;width:104px}
+  .gallery figure .btn{margin-top:4px;padding:6px}
+  .find .card,.card .card{margin:8px 0 0}
   .entry>:first-child{flex:0 0 35%}
   .split .big{font-size:26px;line-height:1.1}
   .find .btn{flex:0 0 90px;margin:0}
@@ -69,8 +77,18 @@ function sample() {
     {id:"s2", name:"Sample Bearing House", contact:"Kumar", phone:"+91 00000 00002", email:"bearings@example.com", address:"Chennai", gstin:""},
     {id:"s3", name:"Sample Belts and Hydraulics", contact:"Devi", phone:"+91 00000 00003", email:"belts@example.com", address:"Salem", gstin:""}
   ];
+  const about = {
+    i1:"Manganese steel wear plate for the fixed jaw of the primary crusher",
+    i2:"Safety link between the pitman and the rear of the jaw crusher",
+    i3:"Main shaft bearing for the jaw crusher",
+    i4:"Drive belt from motor to crusher flywheel",
+    i5:"Woven wire screen cloth for 20 mm aggregate",
+    i6:"Carrying idler roller for the belt conveyor",
+    i7:"ISO VG 68 oil for crusher and loader hydraulics",
+    i8:"Manganese steel liner for the cone crusher head"
+  };
   const p = (id,name,partNo,barcode,qty,unit,location,reorder,cost,supplierId) =>
-    ({id,name,partNo,barcode,qty,unit,location,reorder,cost,supplierId});
+    ({id,name,description:about[id],images:[],partNo,barcode,qty,unit,location,reorder,cost,supplierId});
   const items = [
     p("i1","Jaw plate, fixed","JP-3624-F","8900000000011",2,"nos","Yard A",2,48000,"s1"),
     p("i2","Toggle plate","TP-3624","8900000000028",1,"nos","Rack 1",2,9500,"s1"),
@@ -89,11 +107,14 @@ function sample() {
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
 if (!db || !db.items) db = sample();
+/* Data saved by an earlier version of the demo has no descriptions or photos. */
+const defaults = sample().items;
+db.items.forEach(i => { i.description ??= defaults.find(d => d.id === i.id)?.description || ""; i.images ??= []; });
 let user = null;
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); }
-  catch (e) { toast("This browser is not saving data. Changes will be lost on close."); }
+  try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
+  catch (e) { toast("This browser is not saving data. Changes will be lost on close."); return false; }
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const item = id => db.items.find(i => i.id === id);
@@ -165,18 +186,29 @@ function field(label, attrs, options) {
   return {input, el:h("div", {}, h("label", {for:attrs.id}, label), input)};
 }
 
+const photo = i => i.images[0] ? h("img", {class:"thumb", src:i.images[0], alt:"Photo of " + i.name}) : null;
+/* Every typed word must appear somewhere in the part's details. */
+function matches(text) {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return db.items.filter(i => {
+    const all = [i.name, i.description, i.partNo, i.barcode].join(" ").toLowerCase();
+    return words.every(w => all.includes(w));
+  });
+}
 function partRow(i, open) {
   return h("button", {class:"card row", onclick:() => open(i.id)},
     h("div", {class:"split"},
-      h("div", {}, h("div", {}, i.name), h("div", {class:"mute"}, [i.partNo, i.location].filter(Boolean).join(" · "))),
+      photo(i),
+      h("div", {class:"grow"}, h("div", {}, i.name), i.description ? h("div", {class:"mute"}, i.description) : null,
+        h("div", {class:"mute"}, [i.partNo, i.location].filter(Boolean).join(" · "))),
       h("div", {class:"qty" + (isLow(i) ? " low" : "")}, i.qty + " " + i.unit)));
 }
 function searchList(placeholder, open) {
   const q = h("input", {type:"search", placeholder, "aria-label":placeholder, id:"search"});
   const list = h("div", {});
   const draw = all => {
-    const t = q.value.trim().toLowerCase();
-    const found = db.items.filter(i => !t ? all : (i.name + " " + i.partNo + " " + i.barcode).toLowerCase().includes(t));
+    const t = q.value.trim();
+    const found = t || all ? matches(t) : [];
     list.replaceChildren(...found.map(i => partRow(i, open)));
     if (t && !found.length) list.append(h("p", {class:"mute"}, "No part matches."));
   };
@@ -196,22 +228,35 @@ function signIn() {
 /* Home: find a part, then Add or Check out without leaving the page. */
 function scanScreen(id) {
   const i = id ? item(id) : null;
-  const code = h("input", {id:"code", placeholder:"Type the barcode", "aria-label":"Barcode", autocomplete:"off"});
+  const code = h("input", {id:"code", type:"search", placeholder:"Description or barcode", "aria-label":"Search by name, description, part number or barcode", autocomplete:"off"});
   const camBox = h("div", {});
-  const {q, list, draw} = searchList("Or search by name or part number", scanScreen);
-  q.addEventListener("input", () => draw(false));
+  const results = h("div", {});
+  code.addEventListener("input", () => {
+    const t = code.value.trim();
+    const found = t ? matches(t) : [];
+    results.replaceChildren(...found.map(p => partRow(p, scanScreen)));
+    if (t && !found.length) results.append(h("p", {class:"mute"}, "No part matches. Tap Find to add it."));
+  });
+  const find = e => {
+    e.preventDefault();
+    const t = code.value.trim();
+    const exact = db.items.find(p => p.barcode === t), found = t ? matches(t) : [];
+    if (!exact && found.length > 1) return toast("Tap the part you want.");
+    if (!exact && found.length === 1) return scanScreen(found[0].id);
+    lookup(t);
+  };
   show(h("div", {class:"card"},
       h("button", {class:"btn first", onclick:() => startCamera(camBox)}, "Scan with camera"),
       camBox,
-      h("form", {class:"two find", onsubmit:e => { e.preventDefault(); lookup(code.value); }},
-        code, h("button", {class:"btn alt"}, "Find"))),
+      h("form", {class:"two find", onsubmit:find}, code, h("button", {class:"btn alt"}, "Find")),
+      results),
     h("div", {class:"card"},
-      i ? [h("div", {class:"split"}, h("b", {}, i.name), h("span", {class:"big" + (isLow(i) ? " low" : "")}, i.qty + " " + i.unit)),
+      i ? [h("div", {class:"split"}, photo(i), h("b", {class:"grow"}, i.name), h("span", {class:"big" + (isLow(i) ? " low" : "")}, i.qty + " " + i.unit)),
+           i.description ? h("div", {class:"mute clip"}, i.description) : null,
            h("div", {class:"mute"}, [isLow(i) ? "Low stock (reorder at " + i.reorder + ")" : "", i.partNo, i.location].filter(Boolean).join(" · "))]
-        : h("div", {class:"mute"}, "Add or check out: scan, type a barcode or search."),
+        : h("div", {class:"mute"}, "Add or check out: scan or search for a part."),
       stockControls(i, () => scanScreen(i.id))),
-    i ? h("button", {class:"btn alt", onclick:() => partScreen(i.id)}, "Part details and history") : null,
-    q, list);
+    i ? h("button", {class:"btn alt", onclick:() => partScreen(i.id)}, "Part details and history") : null);
 }
 
 /* Quantity, note and the Add / Check out buttons. */
@@ -242,10 +287,11 @@ function lookup(raw) {
   if (found) return scanScreen(found.id);
   const without = db.items.filter(i => !i.barcode);
   const attach = field("Attach to a part that has no barcode", {id:"attach"}, without.map(i => [i.id, i.name]));
-  show(h("h2", {}, "Unknown barcode"),
+  const isCode = /^\S*\d\S*$/.test(code);
+  show(h("h2", {}, isCode ? "Unknown barcode" : "No part found"),
     h("p", {}, code),
-    h("button", {class:"btn", onclick:() => editPart(null, code)}, "Create a new part"),
-    without.length ? h("div", {class:"card"}, attach.el,
+    h("button", {class:"btn", onclick:() => isCode ? editPart(null, code) : editPart(null, "", code)}, "Create a new part"),
+    !isCode ? null : without.length ? h("div", {class:"card"}, attach.el,
       h("button", {class:"btn alt", onclick:() => { const i = item(attach.input.value); i.barcode = code; save(); partScreen(i.id); }}, "Attach barcode"))
       : h("p", {class:"mute"}, "To put this code on an existing part, open that part and edit its barcode."),
     h("button", {class:"btn alt", onclick:() => go("scan")}, "Back"));
@@ -255,7 +301,9 @@ function partScreen(id) {
   const i = item(id), s = supplier(i.supplierId);
   const history = db.moves.filter(m => m.itemId === id).slice(-5).reverse();
   show(h("h2", {}, i.name),
+    i.images.length ? h("div", {class:"gallery"}, i.images.map((src,n) => h("img", {src, alt:"Photo " + (n+1) + " of " + i.name}))) : null,
     h("div", {class:"card"},
+      i.description ? h("p", {}, i.description) : null,
       h("div", {class:"big" + (isLow(i) ? " low" : "")}, i.qty + " " + i.unit),
       isLow(i) ? h("div", {class:"low"}, "Low stock: reorder level is " + i.reorder) : null,
       h("div", {class:"mute"}, "Part no. " + (i.partNo || "-") + " · Barcode " + (i.barcode || "-")),
@@ -283,10 +331,29 @@ function partsScreen() {
   show(h("h2", {}, "Parts"), h("button", {class:"btn", onclick:() => editPart(null, "")}, "Add new part"), h("h3", {}, db.items.length + " parts"), q, list);
 }
 
-function editPart(id, barcode) {
-  const i = id ? item(id) : {name:"", partNo:"", barcode:barcode || "", unit:"nos", location:"", reorder:0, cost:0, supplierId:""};
+const MAX_PHOTOS = 3;
+/* Phone photos are large, so shrink each one before saving it. */
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+    const c = h("canvas", {width:Math.max(1, Math.round(img.width * scale)), height:Math.max(1, Math.round(img.height * scale))});
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.7);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function editPart(id, barcode, newName) {
+  const i = id ? item(id) : {description:"", images:[], name:newName || "", partNo:"", barcode:barcode || "", unit:"nos", location:"", reorder:0, cost:0, supplierId:""};
   const f = {
     name: field("Part name", {id:"name", value:i.name, required:true}),
+    description: field("Product description", {id:"description", value:i.description, placeholder:"What it is and which machine it fits"}),
     partNo: field("Part number", {id:"partNo", value:i.partNo}),
     barcode: field("Barcode", {id:"barcode", value:i.barcode}),
     unit: field("Unit", {id:"unit", value:i.unit}, UNITS.map(u => [u,u])),
@@ -296,13 +363,33 @@ function editPart(id, barcode) {
     cost: field("Unit cost (₹)", {id:"cost", type:"number", min:"0", step:"any", value:i.cost, required:true}),
     supplierId: field("Supplier", {id:"supplierId", value:i.supplierId}, [["","None"], ...db.suppliers.map(s => [s.id, s.name])])
   };
+  const images = [...i.images];
+  const thumbs = h("div", {class:"gallery"});
+  const drawPhotos = () => thumbs.replaceChildren(...images.map((src,n) => h("figure", {},
+    h("img", {src, alt:"Photo " + (n+1)}),
+    h("button", {class:"btn alt", type:"button", onclick:() => { images.splice(n,1); drawPhotos(); }}, "Remove"))));
+  drawPhotos();
+  const picker = h("input", {id:"photos", type:"file", accept:"image/*", multiple:true});
+  const saveButton = h("button", {class:"btn"}, "Save");
+  picker.addEventListener("change", async () => {
+    const files = [...picker.files];
+    picker.value = "";
+    saveButton.disabled = picker.disabled = true;
+    for (const file of files) {
+      if (images.length >= MAX_PHOTOS) { toast("Up to " + MAX_PHOTOS + " photos for each part."); break; }
+      try { images.push(await shrink(file)); drawPhotos(); }
+      catch (e) { toast("Could not read that picture."); }
+    }
+    saveButton.disabled = picker.disabled = false;
+  });
   const submit = e => {
     e.preventDefault();
     const v = k => f[k].input.value.trim();
     if (!v("name")) return toast("Enter a part name.");
     const clash = v("barcode") && db.items.find(x => x.barcode === v("barcode") && x.id !== id);
     if (clash) return toast("That barcode belongs to " + clash.name + ".");
-    const data = {name:v("name"), partNo:v("partNo"), barcode:v("barcode"), unit:v("unit"), location:v("location"),
+    const before = JSON.stringify(db);
+    const data = {name:v("name"), description:v("description"), images, partNo:v("partNo"), barcode:v("barcode"), unit:v("unit"), location:v("location"),
       reorder:Number(v("reorder")), cost:Number(v("cost")), supplierId:v("supplierId")};
     let target = id;
     if (id) Object.assign(item(id), data);
@@ -312,11 +399,16 @@ function editPart(id, barcode) {
       const opening = Number(v("opening"));
       if (opening > 0) move(target, "in", opening, "Opening stock");
     }
-    save(); toast("Saved."); partScreen(target);
+    if (!save() && images.length) {
+      db = JSON.parse(before);
+      return toast("Not enough space in this browser. Remove a photo and save again.");
+    }
+    toast("Saved."); partScreen(target);
   };
   show(h("h2", {}, id ? "Edit part" : "New part"),
     h("form", {class:"card", onsubmit:submit}, Object.values(f).filter(Boolean).map(x => x.el),
-      h("button", {class:"btn"}, "Save"),
+      h("label", {for:"photos"}, "Photos (up to " + MAX_PHOTOS + ")"), thumbs, picker,
+      saveButton,
       h("button", {class:"btn alt", type:"button", onclick:() => id ? partScreen(id) : go("parts")}, "Cancel")));
 }
 
@@ -408,8 +500,8 @@ function reportsScreen() {
       h("div", {class:"big"}, rupees(value)),
       h("button", {class:"btn", onclick:() => download("stock-" + today + ".csv", [
         ["Velmurugan Stone Crushers"],
-        ["Part","Part number","Barcode","Quantity","Unit","Reorder level","Location","Unit cost (INR)","Supplier"],
-        ...db.items.map(i => [i.name,i.partNo,i.barcode,i.qty,i.unit,i.reorder,i.location,i.cost,supplier(i.supplierId)?.name || ""])])}, "Download current stock (CSV)")),
+        ["Part","Description","Part number","Barcode","Quantity","Unit","Reorder level","Location","Unit cost (INR)","Supplier"],
+        ...db.items.map(i => [i.name,i.description,i.partNo,i.barcode,i.qty,i.unit,i.reorder,i.location,i.cost,supplier(i.supplierId)?.name || ""])])}, "Download current stock (CSV)")),
     h("div", {class:"card"}, h("div", {class:"two"}, from.el, to.el),
       h("button", {class:"btn", onclick:() => download("history-" + today + ".csv", [
         ["Velmurugan Stone Crushers"],
